@@ -1,6 +1,6 @@
 <?php
 session_start();
-if (!isset($_SESSION['utente_id']) || !isset($_GET['id'])) {
+if (!isset($_SESSION['utente_id'])) {
     header("Location: login.php");
     exit;
 }
@@ -8,38 +8,60 @@ if (!isset($_SESSION['utente_id']) || !isset($_GET['id'])) {
 require_once 'Database.php';
 require_once 'Post.php';
 
-$db = (new Database())->getConnection();
-$postObj = new Post($db);
-$dati = $postObj->readOne($_GET['id']);
+$utente_id = (int)$_SESSION['utente_id'];
+$id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT) ?? filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT);
 
-//Verifica che il post esista e appartenga all'utente loggato
-if (!$dati || $dati['utente_id'] != $_SESSION['utente_id']) {
+if (!$id) {
     header("Location: index.php");
     exit;
 }
 
-if ($_SERVER["REQUEST_METHOD"] == "POST") {
-    $postObj->update($_GET['id'], $_SESSION['utente_id'], $_POST['titolo'], $_POST['categoria'], $_POST['contenuto'], $_POST['immagine']);
-    header("Location: index.php");
-    exit;
+$db = (new Database())->getConnection();
+$postDao = new Post($db);
+$post = $postDao->readOne((int)$id);
+
+if (!$post || !$post->isAutore($utente_id)) {
+    http_response_code(403);
+    exit("Non puoi modificare i post di altri utenti.");
+}
+
+$categorie = ['Partita', 'Calciomercato', 'Discussione'];
+$titolo = $post->titolo;
+$categoria = in_array($post->categoria, $categorie, true) ? $post->categoria : 'Discussione';
+$contenuto = $post->contenuto;
+
+if ($_SERVER["REQUEST_METHOD"] === "POST") {
+    $titolo = trim($_POST['titolo'] ?? '');
+    $categoria = $_POST['categoria'] ?? 'Discussione';
+    $contenuto = trim($_POST['contenuto'] ?? '');
+
+    if (!in_array($categoria, $categorie, true)) {
+        $categoria = 'Discussione';
+    }
+
+    if ($postDao->update((int)$post->id, $utente_id, $titolo, $categoria, $contenuto)) {
+        header("Location: index.php");
+        exit;
+    }
 }
 ?>
 <!DOCTYPE html>
 <html lang="it">
-<head><meta charset="UTF-8"><title>Modifica Post</title></head>
+<head><meta charset="UTF-8"><title>Modifica Post - ACMilan</title></head>
 <body>
-    <h2>Modifica il tuo Post</h2>
-    <form method="POST">
-        <input type="text" name="titolo" value="<?= htmlspecialchars($dati['titolo']) ?>" required style="width:300px"><br><br>
+    <h2>Modifica post su ACMilan</h2>
+    <form method="POST" action="modifica.php?id=<?= (int)$post->id ?>">
+        <input type="hidden" name="id" value="<?= (int)$post->id ?>">
+        <input type="text" name="titolo" value="<?= htmlspecialchars($titolo) ?>" required style="width:300px"><br><br>
         <select name="categoria">
-            <option value="Partita" <?= $dati['categoria']=='Partita'?'selected':'' ?>>Partita</option>
-            <option value="Calciomercato" <?= $dati['categoria']=='Calciomercato'?'selected':'' ?>>Calciomercato</option>
-            <option value="Discussione" <?= $dati['categoria']=='Discussione'?'selected':'' ?>>Discussione</option>
-            <option value="Meme" <?= $dati['categoria']=='Meme'?'selected':'' ?>>Meme</option>
+            <?php foreach ($categorie as $cat): ?>
+                <option value="<?= htmlspecialchars($cat) ?>" <?= $categoria === $cat ? 'selected' : '' ?>>
+                    <?= htmlspecialchars($cat) ?>
+                </option>
+            <?php endforeach; ?>
         </select><br><br>
-        <input type="text" name="immagine" value="<?= htmlspecialchars($dati['immagine']) ?>" style="width:300px"><br><br>
-        <textarea name="contenuto" rows="5" cols="40" required><?= htmlspecialchars($dati['contenuto']) ?></textarea><br><br>
-        <button type="submit">Salva Modifiche</button>
+        <textarea name="contenuto" rows="5" cols="40" required><?= htmlspecialchars($contenuto) ?></textarea><br><br>
+        <button type="submit">Salva modifiche</button>
         <a href="index.php">Annulla</a>
     </form>
 </body>
