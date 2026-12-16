@@ -20,7 +20,8 @@ class Utente {
         try {
             return $stmt->execute();
         } catch (PDOException $e) {
-            return false; // Username già esistente
+            //Username esiste già
+            return false; 
         }
     }
 
@@ -33,7 +34,8 @@ class Utente {
 
         if ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
             if (password_verify($password, $row['password'])) {
-                return $row; // Login riuscito, restituisce i dati utente
+                //Login riuscito restituisce i dati utente
+                return $row; 
             }
         }
         return false;

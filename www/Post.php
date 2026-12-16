@@ -10,6 +10,9 @@ class Post {
     public string $contenuto = '';
     public ?string $data_creazione = null;
     public int $num_commenti = 0;
+    public int $like_count = 0;
+    public int $dislike_count = 0;
+    public ?int $voto_utente = null;
 
     public function __construct($db, array $row = []) {
         $this->conn = $db;
@@ -23,6 +26,9 @@ class Post {
             $this->contenuto = $row['contenuto'] ?? '';
             $this->data_creazione = $row['data_creazione'] ?? null;
             $this->num_commenti = isset($row['num_commenti']) ? (int)$row['num_commenti'] : 0;
+            $this->like_count = isset($row['like_count']) ? (int)$row['like_count'] : 0;
+            $this->dislike_count = isset($row['dislike_count']) ? (int)$row['dislike_count'] : 0;
+            $this->voto_utente = isset($row['voto_utente']) ? (int)$row['voto_utente'] : null;
         }
     }
 
@@ -30,13 +36,17 @@ class Post {
         return $utente_id !== null && $utente_id > 0 && $this->utente_id === $utente_id;
     }
 
-    public function readAll(): array {
+    public function readAll(?int $utente_id = null): array {
         $query = "SELECT p.*, u.username,
-                  (SELECT COUNT(*) FROM commenti c WHERE c.post_id = p.id) AS num_commenti
+                  (SELECT COUNT(*) FROM commenti c WHERE c.post_id = p.id) AS num_commenti,
+                  (SELECT COUNT(*) FROM valutazioni v WHERE v.post_id = p.id AND v.voto = 1) AS like_count,
+                  (SELECT COUNT(*) FROM valutazioni v WHERE v.post_id = p.id AND v.voto = -1) AS dislike_count,
+                  (SELECT v.voto FROM valutazioni v WHERE v.post_id = p.id AND v.utente_id = :utente_id LIMIT 1) AS voto_utente
                   FROM post p
                   JOIN utenti u ON p.utente_id = u.id
                   ORDER BY p.data_creazione DESC";
         $stmt = $this->conn->prepare($query);
+        $stmt->bindValue(":utente_id", $utente_id, $utente_id !== null ? PDO::PARAM_INT : PDO::PARAM_NULL);
         $stmt->execute();
 
         $posts = [];
@@ -89,6 +99,49 @@ class Post {
         $stmt->bindParam(":id", $id, PDO::PARAM_INT);
         $stmt->bindParam(":utente_id", $utente_id, PDO::PARAM_INT);
         return $stmt->execute() && $stmt->rowCount() > 0;
+    }
+
+    public function vota(int $post_id, int $utente_id, int $voto): bool {
+        if ($voto !== 1 && $voto !== -1) {
+            return false;
+        }
+
+        $check = $this->conn->prepare(
+            "SELECT voto FROM valutazioni WHERE post_id = :post_id AND utente_id = :utente_id"
+        );
+        $check->bindParam(":post_id", $post_id, PDO::PARAM_INT);
+        $check->bindParam(":utente_id", $utente_id, PDO::PARAM_INT);
+        $check->execute();
+        $esistente = $check->fetch(PDO::FETCH_ASSOC);
+
+        if ($esistente) {
+            $votoAttuale = (int)$esistente['voto'];
+
+            if ($votoAttuale === $voto) {
+                $del = $this->conn->prepare(
+                    "DELETE FROM valutazioni WHERE post_id = :post_id AND utente_id = :utente_id"
+                );
+                $del->bindParam(":post_id", $post_id, PDO::PARAM_INT);
+                $del->bindParam(":utente_id", $utente_id, PDO::PARAM_INT);
+                return $del->execute();
+            }
+
+            $upd = $this->conn->prepare(
+                "UPDATE valutazioni SET voto = :voto WHERE post_id = :post_id AND utente_id = :utente_id"
+            );
+            $upd->bindParam(":voto", $voto, PDO::PARAM_INT);
+            $upd->bindParam(":post_id", $post_id, PDO::PARAM_INT);
+            $upd->bindParam(":utente_id", $utente_id, PDO::PARAM_INT);
+            return $upd->execute();
+        }
+
+        $ins = $this->conn->prepare(
+            "INSERT INTO valutazioni (post_id, utente_id, voto) VALUES (:post_id, :utente_id, :voto)"
+        );
+        $ins->bindParam(":post_id", $post_id, PDO::PARAM_INT);
+        $ins->bindParam(":utente_id", $utente_id, PDO::PARAM_INT);
+        $ins->bindParam(":voto", $voto, PDO::PARAM_INT);
+        return $ins->execute();
     }
 
     public function aggiungiCommento(int $post_id, int $utente_id, string $testo): bool {

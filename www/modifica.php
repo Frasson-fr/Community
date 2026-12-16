@@ -5,7 +5,7 @@ if (!isset($_SESSION['utente_id'])) {
     exit;
 }
 
-require_once 'Database.php';
+require_once 'database.php';
 require_once 'Post.php';
 
 $utente_id = (int)$_SESSION['utente_id'];
@@ -16,7 +16,7 @@ if (!$id) {
     exit;
 }
 
-$db = (new Database())->getConnection();
+$db = (new database())->getConnection();
 $postDao = new Post($db);
 $post = $postDao->readOne((int)$id);
 

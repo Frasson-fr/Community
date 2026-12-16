@@ -1,11 +1,11 @@
 <?php
 session_start();
-require_once 'Database.php';
+require_once 'database.php';
 require_once 'Utente.php';
 
 $messaggio = "";
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
-    $db = (new Database())->getConnection();
+    $db = (new database())->getConnection();
     $utente = new Utente($db);
 
     if ($utente->registra(trim($_POST['username'] ?? ''), $_POST['password'] ?? '')) {

@@ -5,7 +5,7 @@ if (!isset($_SESSION['utente_id'])) {
     exit;
 }
 
-require_once 'Database.php';
+require_once 'database.php';
 require_once 'Post.php';
 
 $categorie = ['Partita', 'Calciomercato', 'Discussione'];
@@ -16,7 +16,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $categoria = 'Discussione';
     }
 
-    $db = (new Database())->getConnection();
+    $db = (new database())->getConnection();
     $post = new Post($db);
     $post->create(
         (int)$_SESSION['utente_id'],
